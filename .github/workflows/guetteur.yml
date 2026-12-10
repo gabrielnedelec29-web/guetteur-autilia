@@ -1,0 +1,32 @@
+name: guetteur
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    - cron: '17 4 1 * *'   # passage mensuel : garde la planification en vie (GitHub la coupe après 60 j sans activité)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: guetteur
+  cancel-in-progress: false
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node sonde.mjs
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+      - name: Garder l'état
+        if: always()
+        run: |
+          git config user.name guetteur
+          git config user.email guetteur@users.noreply.github.com
+          if [ "${{ github.event.schedule }}" = "17 4 1 * *" ]; then date -u > vivant.txt; git add vivant.txt; fi
+          git add etat.json
+          git diff --cached --quiet || { git commit -q -m "état du guetteur"; git push -q; }
